@@ -188,6 +188,49 @@ complexity, and anything that didn't work.
 - **Complexity**: Part 1 at most B + B² + B³ presses for B buttons; Part 2 O(V × B) for the
   V ≤ 10,000 register values. Both instant.
 
+#### Day 6
+- **Problem**: IDs laid out in a rectangular grid; each line is an ID, a dash and the IDs
+  next to it (`5-7,6,2`). Each pair of neighbours is listed once, from either side, so some
+  IDs never start a line. Part 1: the ID in the middle of the grid (example: 6). Part 2: the
+  puzzle gives three lights coordinates (first, second); placed on them, where is ID 2026?
+  (Example: 1 at 11,20, 2 at 10,22, 3 at 12,20 put ID 7 at 12,22.) The input is 41×41: 1,681
+  IDs numbered 1–2026 with gaps, 3,280 links, 1,560 lines.
+- **Part 1**: `BuildGrid` rebuilds the grid from the links. A corner has 2 neighbours; put
+  corner A top left and its nearest other corner B top right (they share the shorter side, so
+  A–B steps = width − 1). Breadth-first searches give each ID's steps from A (r + c) and from B
+  (r + width − 1 − c), which solve for row and column. The result is validated (every square
+  filled once, every link between side-by-side squares, the right number of links). The
+  layout is only known up to rotation and reflection, but the middle isn't affected. Checked
+  against a brute-force graph centre (the ID with the smallest maximum distance).
+- **Part 2**: the anchors aren't in the input, so `Placements` holds the real input's and the
+  example's, with the ID each asks for; `PlaceGrid` uses the first that fits. It tries the 8
+  ways to turn or mirror the rebuilt grid (`Orientation`), each shifted to put the first
+  anchor on its coordinates, and keeps the one that puts all three on theirs (three anchors
+  not in a line allow only one). The real grid is flipped left to right: first = row + 20,
+  second = 66 − column. Checked by placing the corners by their distances to the anchors and
+  2026 by its distances to the corners. In the user's example drawing, the first coordinate
+  counts down the rows and the second across, so the grid is displayed that way.
+- **Visualisation**: the console draws the grid placed on the coordinates with box-drawing
+  lines and the coordinates along the edges: the 9×9 around the middle, then around the
+  sought ID, each boxed (the whole grid with `--debug`). The window rearranges a map as each
+  line is read (the user asked for this): `SpringLayout` simulates links as springs, a
+  short-range push between IDs, a weak pull to the centre, and the main ingredient, a pull
+  for every ID to sit as many units from each of 32 landmark IDs as it is steps along the
+  links read so far. Every frame is precomputed (~21 MB) so seeking works; then the exact
+  grid, mirrored or not and turned to best fit the last frame (Procrustes), is eased into
+  and the middle lights up. Then the grid flips and turns onto the coordinates (found by
+  trying the 8 ways on three corners, `TurnOntoCoordinates`), the coordinates appear down the
+  left and along the top, the anchors are ringed, and the sought ID lights up in Part 2's
+  colour. Links are grey at rest, red when stretched, green when new.
+- **What didn't work**: springs plus an all-pairs push (Barnes–Hut) left the sheet folded
+  over itself, as merging pieces join in opposite orientations; the landmark distances
+  unfold it. A short-range push with a weak landmark pull crumpled; fewer rounds per line, or
+  16 landmarks, left folds; bigger moves per round made the grid jitter. The simulation takes
+  ~1.5 s when the window loads; .NET's tiered compilation added a third to that, so its hot
+  methods are marked `AggressiveOptimization`.
+- **Complexity**: Part 1 O(V + E) for V IDs and E links. The window's simulation is
+  O(lines × rounds × V × (landmarks + nearby IDs)).
+
 ## Development Guidelines
 
 ### Outline Before Implementation
