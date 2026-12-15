@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <Optimize>true</Optimize>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,9 @@
+# Puzzle inputs are personal: Advent of Code asks that they aren't shared
+*/input
+*/input.test*
+
+# .NET build output and editor files
+bin/
+obj/
+.vs/
+*.user
