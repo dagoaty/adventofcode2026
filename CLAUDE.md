@@ -145,6 +145,26 @@ complexity, and anything that didn't work.
   them, split by kind and tilt.
 - **Complexity**: O(T²) time for T trees (~1.1 million pairs here), O(N²) space for the map.
 
+#### Day 4
+- **Problem**: each line is letters and `?` wildcards (4,010 lines of 2–8 characters). A
+  line's shortest repeating unit is the smallest size p such that the line could be a prefix
+  of that unit repeated: a wildcard matches anything, and the last repeat may stop partway.
+  Part 1: add up every line's unit size (example: 3+2+5+4+1+1 = 16). Part 2: the unit size
+  of the whole input joined into one line, line breaks stripped (20,000 characters here).
+- **Approach**: `FoldLine` lays a line against a unit of size p (character i on spot
+  i mod p); each letter pins its spot, and two different letters on one spot clash.
+  `ShortestUnit` tries p = 1, 2, … until no clash, which always happens by p = length. The
+  solver stops each try at its first clash (`stopAtClash`), so Part 2's ~1,900 tries over
+  20,000 characters stay instant; the window needs every clash, so it folds in full.
+- **Visualisation**: the console lists the first lines with their units, charts lines by
+  unit size, and previews the whole input's unit. The window has two phases: Part 1, a line
+  per step, folding it into rows of each size tried (clash columns red, the unit that works
+  outlined); then Part 2, a size per step on the whole input, with a unit strip (red at
+  clashes) over the fold drawn as a pixel-per-character picture, noise until the right size
+  turns it into clean colour columns. Part 2's card shows "—" with the size being tried.
+- **Complexity**: O(L × p) worst case for a line of length L with unit size p; in practice
+  far less, as most sizes clash within a few characters. O(L) space.
+
 ## Development Guidelines
 
 ### Outline Before Implementation
