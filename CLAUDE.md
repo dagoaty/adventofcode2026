@@ -94,7 +94,8 @@ When adding new day solutions:
 
 ## Environment Notes
 
-- The SDK is installed per user in `~/.dotnet` (not on the default `PATH`).
-- On WSL, `dotnet` fails with "The directory '/mnt/wslg/runtime-dir' does not have the
-  expected owner or permissions" because WSLg's `XDG_RUNTIME_DIR` is world-writable. Run it
-  with `XDG_RUNTIME_DIR` unset (it then uses `/tmp`).
+- The SDK is installed per user in `~/.dotnet` and run through a wrapper, `~/.local/bin/dotnet`
+  (on `PATH`, so it also serves the `#!/usr/bin/env dotnet` shebang).
+- The wrapper unsets `XDG_RUNTIME_DIR` for .NET only: on WSL it points at WSLg's world-writable
+  `/mnt/wslg/runtime-dir`, and `dotnet` refuses that ("does not have the expected owner or
+  permissions"). Without it, .NET uses `/tmp`.
