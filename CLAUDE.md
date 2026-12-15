@@ -58,6 +58,9 @@ build fails with an unused-function error). Standard structure (as in `template/
   change with the step (day 1 fits its race to the window, then scrolls the full chart)
 - Types for parsed data (`record`s, `record struct`s or `enum`s) and `Result`, `Answer` and
   `VisualisationData` declared after the top-level statements
+- Don't name a day's types after Windows Forms types (`Button`, `Label`, `Panel`, `Timer`,
+  `Control`, …): the window code uses them unqualified, so the Windows build breaks (day 5's
+  calculator buttons are `CalculatorKey` for this reason)
 - Last, the window code (`Theme`, `ResultWindow`, `AnswerCard`, `VisualisationCanvas`) in
   one `#if WINDOWS` block. It's identical every day: copy it from the template unchanged, and
   if it needs fixing, fix the template and copy it to the days
@@ -164,6 +167,26 @@ complexity, and anything that didn't work.
   turns it into clean colour columns. Part 2's card shows "—" with the size being tried.
 - **Complexity**: O(L × p) worst case for a line of length L with unit size p; in practice
   far less, as most sizes clash within a few characters. O(L) space.
+
+#### Day 5
+- **Problem**: a calculator register starts at 0, with one line of buttons: a digit appends
+  itself (0 becomes the digit), `*n` multiplies, `/n` divides rounding down, `a->b` replaces
+  every digit a with b, `oct` writes the number in octal and reads it back as decimal, `bksp`
+  drops the last digit. Part 1: the sum of every distinct number reachable with up to 3
+  presses, 0 included (example: 22 numbers, 4268). Part 2: unlimited presses, but a press
+  that would take the register past 4 digits is ignored (example: 8,040 numbers, 35,332,647).
+- **Approach**: each button is parsed into a `Func<long, long>`. `ExploreNumbers` is a
+  breadth-first search over register values, keeping each number's first (shortest) press
+  sequence; a number reached again isn't expanded again. Part 1 stops after 3 rounds;
+  Part 2 skips results over 9999 and runs until a round finds nothing new.
+- **Visualisation**: the console lists Part 1's numbers (with `--debug`, each with its
+  shortest sequence, as the puzzle lists them) and charts Part 2's by presses needed. The
+  window has two phases: a calculator replaying all 820 press sequences of up to 3 presses
+  (keys lighting up, display following the register) beside a slot per reachable number
+  that fills as each is first reached; then a 100×100 grid of 0–9999, each number lighting
+  up as Part 2's search reaches it, coloured by presses needed.
+- **Complexity**: Part 1 at most B + B² + B³ presses for B buttons; Part 2 O(V × B) for the
+  V ≤ 10,000 register values. Both instant.
 
 ## Development Guidelines
 
