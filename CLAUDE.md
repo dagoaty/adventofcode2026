@@ -15,6 +15,11 @@ day's challenge is organized in its own directory with a standalone single-file 
   Code asks that inputs aren't shared
 - **Running**: from the day's directory, `dotnet run solution.cs [filename] [--debug]` (or
   `./solution.cs [filename] [--debug]`); the filename defaults to `input`
+- **Viewing in Windows**: the user views every result in a Windows window. From the repository
+  root, `./winbuild.sh N` builds `dayN/publish/dayN.exe` (self-contained, ~55 MB) with the
+  day's input files copied beside it; `publish/` is gitignored. Rebuild after changing a
+  solution. The window can't be run or seen from WSL: only compile it, and ask the user to
+  check how it looks
 - **Shared build settings**: `Directory.Build.props` applies to every solution: optimised
   builds (file-based apps otherwise build in Debug, which matters for the time limit),
   nullable reference types on, warnings as errors. `global.json` pins the .NET 11 SDK.
@@ -23,14 +28,29 @@ day's challenge is organized in its own directory with a standalone single-file 
 
 ### Structure
 Each solution is self-contained in a single `solution.cs` file with no shared code between
-days. Standard structure (as in `template/solution.cs`):
-- Top-level statements orchestrate: parse arguments → parse input → solve part 1 → solve
-  part 2 → display results
+days. The same file builds two ways: as a console app (`dotnet run`, the default, and how
+solutions are tested) and, via `winbuild.sh`, as a Windows Forms app. The Windows build
+defines `WINDOWS`, so window-only code goes in `#if WINDOWS` blocks and console-only code in
+`#if !WINDOWS` (a function used by only one mode must be in that mode's block, or the other
+build fails with an unused-function error). Standard structure (as in `template/solution.cs`):
+- Top-level statements orchestrate: parse arguments → in the console, `Solve` then print the
+  visualisation and `Part 1: ...` / `Part 2: ...`; in Windows, `ResultWindow.Run`
+- `const string Title` (e.g. `"Day 1"`), shown in the window's title bar and header
 - Argument handling supports a custom input file and a `--debug` flag
+- `Solve(filename, debug)` parses the input and solves both parts, returning a `Result`: two
+  `Answer`s (the value as submitted, plus an optional short detail such as `617 × 107 × 551`)
+  and the day's `VisualisationData`
 - Input parsing function
 - Core algorithm functions for Part 1 and Part 2, as `static` local functions
-- Types for parsed data (`record`s, `record struct`s or `enum`s) declared after the
-  top-level statements
+- The day's visualisation, in both modes: `PrintVisualisation` (console text, printed before
+  the answers) and `MeasureVisualisation` / `DrawVisualisation` (the window's scrolling area,
+  drawn with GDI+ in 96-DPI pixels using `Theme`'s colours and fonts; highlight what each
+  part's answer comes from in `Theme.Part1` / `Theme.Part2`)
+- Types for parsed data (`record`s, `record struct`s or `enum`s) and `Result`, `Answer` and
+  `VisualisationData` declared after the top-level statements
+- Last, the window code (`Theme`, `ResultWindow`, `AnswerCard`, `VisualisationCanvas`) in
+  one `#if WINDOWS` block. It's identical every day: copy it from the template unchanged, and
+  if it needs fixing, fix the template and copy it to the days
 
 Additional requirements:
 - Solutions should complete in under 4 seconds (excluding the first build)
@@ -53,6 +73,18 @@ Additional requirements:
 
 Add a section per day once it's solved: the problem, the approach for each part, its
 complexity, and anything that didn't work.
+
+#### Day 1
+- **Problem**: one integer per line. Part 1: the product of the three most common numbers.
+  Part 2: the product of the three least common. The puzzle guarantees no ties at either
+  boundary, so there's no tie handling.
+- **Approach**: `CountBy` the numbers, then sort by count descending and by value ascending
+  (to fix the order of equal counts). Part 1 takes the first three entries, Part 2 the last
+  three; both go through `MultiplyValues`, whose detail is the multiplication. The
+  visualisation is a horizontal bar chart of all the frequencies, most common first (the
+  user asked for this): text bars in the console, and in the window, bars with the three
+  numbers each part multiplies highlighted in that part's colour.
+- **Complexity**: O(n + k log k) time, O(k) space, for n numbers and k distinct values.
 
 ## Development Guidelines
 
@@ -86,11 +118,13 @@ complexity, and anything that didn't work.
 When adding new day solutions:
 
 1. Create the new directory from the template: `cp -r template dayN`
-2. Fill in `solution.cs` following the structure conventions above
+2. Fill in `solution.cs` following the structure conventions above, including a
+   visualisation of the day's data for both the console and the window
 3. Test with `input.test` for example cases before running on `input` for actual puzzle input
 4. Ensure solution completes in under 4 seconds
-5. Refactor if needed to improve maintainability
-6. Add the day's notes to "Day-Specific Notes" above
+5. Build the Windows app with `./winbuild.sh N`, so the user can view it
+6. Refactor if needed to improve maintainability
+7. Add the day's notes to "Day-Specific Notes" above
 
 ## Environment Notes
 
@@ -99,3 +133,12 @@ When adding new day solutions:
 - The wrapper unsets `XDG_RUNTIME_DIR` for .NET only: on WSL it points at WSLg's world-writable
   `/mnt/wslg/runtime-dir`, and `dotnet` refuses that ("does not have the expected owner or
   permissions"). Without it, .NET uses `/tmp`.
+- `winbuild.sh` cross-builds for Windows from WSL by overriding the file-based app's
+  properties on the command line (`TargetFramework=net11.0-windows`, `UseWindowsForms`,
+  `OutputType=WinExe`, `EnableWindowsTargeting`). `PublishAot=false` is needed because
+  file-based apps default to Native AOT, which can't cross-compile from Linux to Windows.
+  Windows Forms can't be trimmed, hence the exe's size.
+- The window runs on its own STA thread (`ResultWindow.Run`): Windows Forms needs one for the
+  clipboard and file dialogs, and top-level statements' `Main` can't be marked `[STAThread]`.
+- The user opens the exe from Explorer at
+  `\\wsl.localhost\Debian\home\dagoaty\workspace\adventofcode2026\dayN\publish\dayN.exe`.
