@@ -9,8 +9,8 @@
 //   the code in `#if WINDOWS` blocks is compiled only there.
 //
 // Each day fills in: Title, ParseInput, SolvePart1/2, VisualisationData, PrintVisualisation
-// (console) and MeasureVisualisation/DrawVisualisation (window). The window code at the end of
-// the file is the same every day.
+// (console) and AnimationSteps/MeasureVisualisation/DrawVisualisation (window). The window code
+// at the end of the file is the same every day.
 
 #if WINDOWS
 using System.Drawing;
@@ -25,7 +25,8 @@ var debug = args.Contains("--debug");
 var filename = args.FirstOrDefault(arg => arg != "--debug") ?? "input";
 
 #if WINDOWS
-ResultWindow.Run(Title, filename, path => Solve(path, debug), MeasureVisualisation, DrawVisualisation);
+ResultWindow.Run(
+    Title, filename, path => Solve(path, debug), AnimationSteps, MeasureVisualisation, DrawVisualisation);
 #else
 if (debug)
 {
@@ -82,17 +83,32 @@ static void PrintVisualisation(VisualisationData data)
 #endif
 
 #if WINDOWS
-/// <summary>The height the window's visualisation needs, so it can scroll.</summary>
+/// <summary>
+/// How many steps the window's visualisation animates through. 0 makes it a still picture;
+/// otherwise the window plays it, from step 0 to this, with play/pause, speed and seek controls.
+/// </summary>
 /// <param name="data">What to visualise.</param>
-/// <param name="width">The width available, in 96-DPI pixels.</param>
+/// <returns>The number of steps, or 0 for no animation.</returns>
+static int AnimationSteps(VisualisationData data) => 0;
+
+/// <summary>
+/// The height the window's visualisation needs: more than the available height makes it scroll,
+/// and returning the available height makes it fit the window.
+/// </summary>
+/// <param name="data">What to visualise.</param>
+/// <param name="available">The visible area, in 96-DPI pixels.</param>
 /// <returns>The height to draw in, in 96-DPI pixels.</returns>
-static int MeasureVisualisation(VisualisationData data, int width) => 80;
+static int MeasureVisualisation(VisualisationData data, Size available) => 80;
 
 /// <summary>Draws the day's visualisation in the window, below the answers.</summary>
 /// <param name="graphics">Where to draw, in 96-DPI pixels (the window scales it).</param>
 /// <param name="data">What to visualise.</param>
 /// <param name="bounds">The area to draw in: the width available and the measured height.</param>
-static void DrawVisualisation(Graphics graphics, VisualisationData data, Rectangle bounds)
+/// <param name="step">
+/// The animation's position, from 0 to <c>AnimationSteps</c>: fractional between steps, so
+/// motion can be smooth. Always 0 for a still picture.
+/// </param>
+static void DrawVisualisation(Graphics graphics, VisualisationData data, Rectangle bounds, double step)
 {
     using var brush = new SolidBrush(Theme.MutedText);
     graphics.DrawString($"Loaded {data.Lines.Length} lines.", Theme.Body, brush, 20, 20);
@@ -153,29 +169,50 @@ static class Theme
     }
 }
 
-/// <summary>The window: a header with the input file, the two answers, and the visualisation.</summary>
+/// <summary>
+/// The window: a header with the input file, the two answers, and the visualisation, with a
+/// player bar (play/pause, restart, speed and seek) when the visualisation is animated.
+/// </summary>
 sealed class ResultWindow : Form
 {
+    /// <summary>The animation speeds offered, in steps per second.</summary>
+    static readonly int[] Speeds = [1, 2, 5, 10, 25, 50, 100];
+    const int DefaultSpeed = 10;
+    /// <summary>Time between animation frames, in milliseconds (about 60 a second).</summary>
+    const int FrameInterval = 15;
+
     readonly Func<string, Result> _solve;
+    readonly Func<VisualisationData, int> _animationSteps;
     readonly string _initialFilename;
     readonly Label _fileLabel;
     readonly AnswerCard _part1Card;
     readonly AnswerCard _part2Card;
     readonly VisualisationCanvas _canvas;
+    readonly TableLayoutPanel _playerBar;
+    readonly Button _playButton;
+    readonly ComboBox _speedPicker;
+    readonly TrackBar _scrubber;
+    readonly System.Windows.Forms.Timer _frameTimer = new() { Interval = FrameInterval };
+    readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    TimeSpan _lastFrame;
     string? _path;
+    int _steps;
+    double _step;
 
     /// <summary>Shows the window and returns once it's closed.</summary>
     /// <param name="title">The day's title.</param>
     /// <param name="filename">The input file to open first: relative to the working directory or the exe.</param>
     /// <param name="solve">Solves an input file.</param>
+    /// <param name="animationSteps">How many steps the day's visualisation animates through (0: none).</param>
     /// <param name="measure">Measures the day's visualisation.</param>
-    /// <param name="draw">Draws the day's visualisation.</param>
+    /// <param name="draw">Draws the day's visualisation at an animation step.</param>
     public static void Run(
         string title,
         string filename,
         Func<string, Result> solve,
-        Func<VisualisationData, int, int> measure,
-        Action<Graphics, VisualisationData, Rectangle> draw)
+        Func<VisualisationData, int> animationSteps,
+        Func<VisualisationData, Size, int> measure,
+        Action<Graphics, VisualisationData, Rectangle, double> draw)
     {
         // Windows Forms needs a single-threaded apartment (for the clipboard and file dialogs),
         // and the Main that top-level statements generate can't be marked [STAThread].
@@ -184,7 +221,7 @@ sealed class ResultWindow : Form
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new ResultWindow(title, filename, solve, measure, draw));
+            Application.Run(new ResultWindow(title, filename, solve, animationSteps, measure, draw));
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -195,10 +232,12 @@ sealed class ResultWindow : Form
         string title,
         string filename,
         Func<string, Result> solve,
-        Func<VisualisationData, int, int> measure,
-        Action<Graphics, VisualisationData, Rectangle> draw)
+        Func<VisualisationData, int> animationSteps,
+        Func<VisualisationData, Size, int> measure,
+        Action<Graphics, VisualisationData, Rectangle, double> draw)
     {
         _solve = solve;
+        _animationSteps = animationSteps;
         _initialFilename = filename;
         SuspendLayout();
 
@@ -256,15 +295,93 @@ sealed class ResultWindow : Form
         var canvasHost = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Border, Padding = new Padding(1) };
         canvasHost.Controls.Add(_canvas);
 
+        // The player bar, below the visualisation; hidden unless it's animated.
+        _playButton = new Button { Text = "Pause", Size = new Size(84, 30), Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 8, 0) };
+        _playButton.Click += (_, _) => TogglePlaying();
+        var restartButton = new Button { Text = "Restart", Size = new Size(84, 30), Anchor = AnchorStyles.Left, Margin = new Padding(0) };
+        restartButton.Click += (_, _) =>
+        {
+            _step = 0;
+            Play();
+        };
+        var speedLabel = new Label
+        {
+            Text = "Speed",
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            ForeColor = Theme.MutedText,
+            Margin = new Padding(20, 0, 6, 0),
+        };
+        _speedPicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120, Anchor = AnchorStyles.Left, Margin = new Padding(0) };
+        foreach (var speed in Speeds)
+        {
+            _speedPicker.Items.Add($"{speed} steps/s");
+        }
+        _speedPicker.SelectedIndex = Array.IndexOf(Speeds, DefaultSpeed);
+        _scrubber = new TrackBar
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            TickStyle = TickStyle.None,
+            BackColor = Theme.Background,
+            Margin = new Padding(16, 4, 0, 0),
+        };
+        // Scroll fires only when the user moves it, not when playback updates its value.
+        _scrubber.Scroll += (_, _) =>
+        {
+            _step = _scrubber.Value;
+            if (_step >= _steps)
+            {
+                Pause();
+            }
+            ShowStep();
+        };
+        _playerBar = new TableLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 46,
+            ColumnCount = 5,
+            RowCount = 1,
+            Padding = new Padding(0, 12, 0, 0),
+            Visible = false,
+        };
+        for (var column = 0; column < 4; column++)
+        {
+            _playerBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        }
+        _playerBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _playerBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _playerBar.Controls.Add(_playButton, 0, 0);
+        _playerBar.Controls.Add(restartButton, 1, 0);
+        _playerBar.Controls.Add(speedLabel, 2, 0);
+        _playerBar.Controls.Add(_speedPicker, 3, 0);
+        _playerBar.Controls.Add(_scrubber, 4, 0);
+
+        _frameTimer.Tick += (_, _) => AdvanceFrame();
+
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(920, 760);
-        // Docking works from the last control added: header at the top, cards below, then the rest.
+        ClientSize = new Size(960, 820);
+        // Docking works from the last control added: header and cards at the top, the player
+        // bar at the bottom, then the visualisation fills the rest.
         Controls.Add(canvasHost);
+        Controls.Add(_playerBar);
         Controls.Add(cards);
         Controls.Add(header);
         ResumeLayout(false);
         PerformLayout();
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        // At high display scaling the default size can be taller than the screen: fit it.
+        var workingArea = Screen.FromControl(this).WorkingArea;
+        if (Width > workingArea.Width || Height > workingArea.Height)
+        {
+            Size = new Size(Math.Min(Width, workingArea.Width), Math.Min(Height, workingArea.Height));
+            CenterToScreen();
+        }
     }
 
     protected override void OnShown(EventArgs e)
@@ -283,6 +400,12 @@ sealed class ResultWindow : Form
             _fileLabel.Text = $"No '{_initialFilename}' file beside the program: choose an input with Open…";
             PromptForInput();
         }
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _frameTimer.Dispose();
+        base.OnFormClosed(e);
     }
 
     /// <summary>Asks for an input file and solves it.</summary>
@@ -323,7 +446,84 @@ sealed class ResultWindow : Form
         _part1Card.SetAnswer(result.Part1);
         _part2Card.SetAnswer(result.Part2);
         _canvas.SetData(result.Visualisation);
+
+        // Start the animation from the beginning, if there is one.
+        _steps = _animationSteps(result.Visualisation);
+        _step = 0;
+        _scrubber.Maximum = Math.Max(_steps, 1);
+        _scrubber.LargeChange = Math.Max(1, _steps / 20);
+        _playerBar.Visible = _steps > 0;
+        if (_steps > 0)
+        {
+            Play();
+        }
+        else
+        {
+            Pause();
+            ShowStep();
+        }
     }
+
+    /// <summary>Plays the animation from the current step, or from the start if it had finished.</summary>
+    void Play()
+    {
+        if (_steps == 0)
+        {
+            return;
+        }
+        if (_step >= _steps)
+        {
+            _step = 0;
+        }
+        _lastFrame = _clock.Elapsed;
+        _frameTimer.Start();
+        UpdatePlayButton();
+        ShowStep();
+    }
+
+    /// <summary>Stops the animation where it is.</summary>
+    void Pause()
+    {
+        _frameTimer.Stop();
+        UpdatePlayButton();
+    }
+
+    void TogglePlaying()
+    {
+        if (_frameTimer.Enabled)
+        {
+            Pause();
+        }
+        else
+        {
+            Play();
+        }
+    }
+
+    /// <summary>Moves the animation on by the time since the last frame, at the chosen speed.</summary>
+    void AdvanceFrame()
+    {
+        // Advancing by elapsed time, not per tick, keeps the speed right when frames are late.
+        var now = _clock.Elapsed;
+        var seconds = (now - _lastFrame).TotalSeconds;
+        _lastFrame = now;
+        _step = Math.Min(_steps, _step + seconds * Speeds[_speedPicker.SelectedIndex]);
+        if (_step >= _steps)
+        {
+            Pause();
+        }
+        ShowStep();
+    }
+
+    /// <summary>Shows the current step in the visualisation and the seek bar.</summary>
+    void ShowStep()
+    {
+        _scrubber.Value = Math.Min((int)_step, _scrubber.Maximum);
+        _canvas.SetStep(_step);
+    }
+
+    void UpdatePlayButton() =>
+        _playButton.Text = _frameTimer.Enabled ? "Pause" : _step >= _steps ? "Replay" : "Play";
 }
 
 /// <summary>A card showing one part's answer. Clicking it copies the answer.</summary>
@@ -402,13 +602,14 @@ sealed class AnswerCard : Control
 /// <summary>A scrolling area that the day's drawing code paints.</summary>
 sealed class VisualisationCanvas : ScrollableControl
 {
-    readonly Func<VisualisationData, int, int> _measure;
-    readonly Action<Graphics, VisualisationData, Rectangle> _draw;
+    readonly Func<VisualisationData, Size, int> _measure;
+    readonly Action<Graphics, VisualisationData, Rectangle, double> _draw;
     VisualisationData? _data;
+    double _step;
 
     /// <param name="measure">Measures the day's visualisation.</param>
-    /// <param name="draw">Draws the day's visualisation.</param>
-    public VisualisationCanvas(Func<VisualisationData, int, int> measure, Action<Graphics, VisualisationData, Rectangle> draw)
+    /// <param name="draw">Draws the day's visualisation at an animation step.</param>
+    public VisualisationCanvas(Func<VisualisationData, Size, int> measure, Action<Graphics, VisualisationData, Rectangle, double> draw)
     {
         _measure = measure;
         _draw = draw;
@@ -420,23 +621,32 @@ sealed class VisualisationCanvas : ScrollableControl
 
     float DpiScale => DeviceDpi / 96f;
 
-    /// <summary>The drawing width in 96-DPI pixels.</summary>
-    int LogicalWidth => (int)(ClientSize.Width / DpiScale);
+    /// <summary>The visible area in 96-DPI pixels.</summary>
+    Size LogicalSize => new((int)(ClientSize.Width / DpiScale), (int)(ClientSize.Height / DpiScale));
 
-    /// <summary>Shows new data.</summary>
+    /// <summary>Shows new data, from its first animation step.</summary>
     /// <param name="data">What to visualise.</param>
     public void SetData(VisualisationData data)
     {
         _data = data;
+        _step = 0;
         AutoScrollPosition = Point.Empty;
         UpdateScrollHeight();
+        Invalidate();
+    }
+
+    /// <summary>Redraws at an animation step.</summary>
+    /// <param name="step">The step to show.</param>
+    public void SetStep(double step)
+    {
+        _step = step;
         Invalidate();
     }
 
     void UpdateScrollHeight() =>
         AutoScrollMinSize = _data is null
             ? Size.Empty
-            : new Size(0, (int)Math.Ceiling(_measure(_data, LogicalWidth) * DpiScale));
+            : new Size(0, (int)Math.Ceiling(_measure(_data, LogicalSize) * DpiScale));
 
     protected override void OnResize(EventArgs e)
     {
@@ -454,7 +664,8 @@ sealed class VisualisationCanvas : ScrollableControl
         var graphics = e.Graphics;
         graphics.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
         Theme.Prepare(graphics, this);
-        _draw(graphics, _data, new Rectangle(0, 0, LogicalWidth, _measure(_data, LogicalWidth)));
+        var size = LogicalSize;
+        _draw(graphics, _data, new Rectangle(0, 0, size.Width, _measure(_data, size)), _step);
     }
 }
 #endif

@@ -43,9 +43,14 @@ build fails with an unused-function error). Standard structure (as in `template/
 - Input parsing function
 - Core algorithm functions for Part 1 and Part 2, as `static` local functions
 - The day's visualisation, in both modes: `PrintVisualisation` (console text, printed before
-  the answers) and `MeasureVisualisation` / `DrawVisualisation` (the window's scrolling area,
-  drawn with GDI+ in 96-DPI pixels using `Theme`'s colours and fonts; highlight what each
-  part's answer comes from in `Theme.Part1` / `Theme.Part2`)
+  the answers) and `AnimationSteps` / `MeasureVisualisation` / `DrawVisualisation` (the
+  window's visualisation area, drawn with GDI+ in 96-DPI pixels using `Theme`'s colours and
+  fonts; highlight what each part's answer comes from in `Theme.Part1` / `Theme.Part2`).
+  `AnimationSteps` returning 0 makes a still picture (day 1); more makes the window animate
+  `DrawVisualisation`'s `step` from 0 to it (fractional between steps), with a player bar for
+  play/pause, restart, speed (1–100 steps/s, default 10) and seeking (day 2).
+  `MeasureVisualisation` gets the visible size: return more height to scroll, or the visible
+  height to fit the window
 - Types for parsed data (`record`s, `record struct`s or `enum`s) and `Result`, `Answer` and
   `VisualisationData` declared after the top-level statements
 - Last, the window code (`Theme`, `ResultWindow`, `AnswerCard`, `VisualisationCanvas`) in
@@ -85,6 +90,30 @@ complexity, and anything that didn't work.
   user asked for this): text bars in the console, and in the window, bars with the three
   numbers each part multiplies highlighted in that part's colour.
 - **Complexity**: O(n + k log k) time, O(k) space, for n numbers and k distinct values.
+
+#### Day 2
+- **Problem**: a track `roygbv` repeats forever; start on `r`. The input is one line, a
+  program of those letters; each letter is the next stop, reached by hopping forward. Every
+  stop moves: a stop on the current letter is a full lap of 6 hops, never 0. Part 1: total
+  hops for the program as given. Part 2: the most hops any rearrangement of its letters takes.
+- **Part 1**: `WalkProgram` records each stop's hops, `(to - from + 5) mod 6 + 1` (always
+  1–6), and they're summed.
+- **Part 2**: each stop costs 6 minus how far the next letter is *behind* the current one,
+  so the total is 6 × stops minus the backward steps. Grouping each letter's copies (0
+  backward) and visiting the groups backwards from `r` (r, v, b, g, y, o) makes the backward
+  steps total only the distance back to the furthest letter present, which any arrangement
+  must cover: the answer is 6n − that distance. `BestArrangement` builds that order and it
+  is walked with `WalkProgram`. The hop histogram alone can't give Part 2 (`og` and `yg`
+  share one but score 7 and 8): it depends on which letters are present. The rule was
+  checked by brute force against every arrangement of all programs up to 5 letters.
+- **Visualisation**: in the console, a hop-size histogram with two bars per size: the given
+  order (Part 1) and the best arrangement (Part 2), which is almost all 6s. In the window, an
+  animated race (the user asked for something fun and animated): two rainbow rings, one per
+  walk, with a runner hopping one stop per step (eased, bouncing, with a fading trail; the
+  landed segment lights up), a scoreboard of hops/laps/stops for each, and a strip of each
+  program's stops sliding past. Distance along a ring is in hops, so a runner's angle is just
+  its running total × 60°.
+- **Complexity**: O(n) time and space for n letters.
 
 ## Development Guidelines
 
