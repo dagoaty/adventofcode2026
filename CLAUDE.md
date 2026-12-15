@@ -48,7 +48,7 @@ build fails with an unused-function error). Standard structure (as in `template/
   fonts; highlight what each part's answer comes from in `Theme.Part1` / `Theme.Part2`).
   `AnimationSteps` returning 0 makes a still picture (day 1); more makes the window animate
   `DrawVisualisation`'s `step` from 0 to it (fractional between steps), with a player bar for
-  play/pause, restart, speed (1–500 steps/s, default 10) and seeking (days 1 and 2).
+  play/pause, restart, speed (1–500 steps/s, default 100) and seeking (days 1 and 2).
   While it plays, the answer cards show `AnswersAt(data, step)`: the answers from the input
   processed so far, greyed, marked "so far" and not copyable; the final answers appear only
   at the last step (the user asked for this). Day 1 computes them with its own solving

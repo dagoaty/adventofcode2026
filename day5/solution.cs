@@ -695,7 +695,7 @@ sealed class ResultWindow : Form
 {
     /// <summary>The animation speeds offered, in steps per second.</summary>
     static readonly int[] Speeds = [1, 2, 5, 10, 25, 50, 100, 250, 500];
-    const int DefaultSpeed = 10;
+    const int DefaultSpeed = 100;
     /// <summary>Time between animation frames, in milliseconds (about 60 a second).</summary>
     const int FrameInterval = 15;
 
