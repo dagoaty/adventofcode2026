@@ -9,8 +9,8 @@
 //   the code in `#if WINDOWS` blocks is compiled only there.
 //
 // Each day fills in: Title, ParseInput, SolvePart1/2, VisualisationData, PrintVisualisation
-// (console) and AnimationSteps/MeasureVisualisation/DrawVisualisation (window). The window code
-// at the end of the file is the same every day.
+// (console) and AnimationSteps/AnswersAt/MeasureVisualisation/DrawVisualisation (window). The
+// window code at the end of the file is the same every day.
 
 #if WINDOWS
 using System.Drawing;
@@ -26,7 +26,7 @@ var filename = args.FirstOrDefault(arg => arg != "--debug") ?? "input";
 
 #if WINDOWS
 ResultWindow.Run(
-    Title, filename, path => Solve(path, debug), AnimationSteps, MeasureVisualisation, DrawVisualisation);
+    Title, filename, path => Solve(path, debug), AnimationSteps, AnswersAt, MeasureVisualisation, DrawVisualisation);
 #else
 if (debug)
 {
@@ -92,13 +92,24 @@ static void PrintVisualisation(VisualisationData data)
 static int AnimationSteps(VisualisationData data) => 0;
 
 /// <summary>
+/// Both answers part way through the animation, from the input processed by that step. The
+/// window shows them marked "so far" until the last step, where it shows the final answers.
+/// Only used when the visualisation is animated.
+/// </summary>
+/// <param name="data">What to visualise.</param>
+/// <param name="step">The whole steps completed: 0 to <c>AnimationSteps</c> - 1.</param>
+/// <returns>Both provisional answers.</returns>
+static (Answer Part1, Answer Part2) AnswersAt(VisualisationData data, int step) => (new("—"), new("—"));
+
+/// <summary>
 /// The height the window's visualisation needs: more than the available height makes it scroll,
 /// and returning the available height makes it fit the window.
 /// </summary>
 /// <param name="data">What to visualise.</param>
 /// <param name="available">The visible area, in 96-DPI pixels.</param>
+/// <param name="step">The animation's position, as for <c>DrawVisualisation</c>.</param>
 /// <returns>The height to draw in, in 96-DPI pixels.</returns>
-static int MeasureVisualisation(VisualisationData data, Size available) => 80;
+static int MeasureVisualisation(VisualisationData data, Size available, double step) => 80;
 
 /// <summary>Draws the day's visualisation in the window, below the answers.</summary>
 /// <param name="graphics">Where to draw, in 96-DPI pixels (the window scales it).</param>
@@ -176,13 +187,14 @@ static class Theme
 sealed class ResultWindow : Form
 {
     /// <summary>The animation speeds offered, in steps per second.</summary>
-    static readonly int[] Speeds = [1, 2, 5, 10, 25, 50, 100];
+    static readonly int[] Speeds = [1, 2, 5, 10, 25, 50, 100, 250, 500];
     const int DefaultSpeed = 10;
     /// <summary>Time between animation frames, in milliseconds (about 60 a second).</summary>
     const int FrameInterval = 15;
 
     readonly Func<string, Result> _solve;
     readonly Func<VisualisationData, int> _animationSteps;
+    readonly Func<VisualisationData, int, (Answer, Answer)> _answersAt;
     readonly string _initialFilename;
     readonly Label _fileLabel;
     readonly AnswerCard _part1Card;
@@ -196,14 +208,18 @@ sealed class ResultWindow : Form
     readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     TimeSpan _lastFrame;
     string? _path;
+    Result? _result;
     int _steps;
     double _step;
+    /// <summary>The whole step the answer cards show, so they change only when it does.</summary>
+    int _answersStep = -1;
 
     /// <summary>Shows the window and returns once it's closed.</summary>
     /// <param name="title">The day's title.</param>
     /// <param name="filename">The input file to open first: relative to the working directory or the exe.</param>
     /// <param name="solve">Solves an input file.</param>
     /// <param name="animationSteps">How many steps the day's visualisation animates through (0: none).</param>
+    /// <param name="answersAt">The provisional answers at a step of the animation.</param>
     /// <param name="measure">Measures the day's visualisation.</param>
     /// <param name="draw">Draws the day's visualisation at an animation step.</param>
     public static void Run(
@@ -211,7 +227,8 @@ sealed class ResultWindow : Form
         string filename,
         Func<string, Result> solve,
         Func<VisualisationData, int> animationSteps,
-        Func<VisualisationData, Size, int> measure,
+        Func<VisualisationData, int, (Answer, Answer)> answersAt,
+        Func<VisualisationData, Size, double, int> measure,
         Action<Graphics, VisualisationData, Rectangle, double> draw)
     {
         // Windows Forms needs a single-threaded apartment (for the clipboard and file dialogs),
@@ -221,7 +238,7 @@ sealed class ResultWindow : Form
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new ResultWindow(title, filename, solve, animationSteps, measure, draw));
+            Application.Run(new ResultWindow(title, filename, solve, animationSteps, answersAt, measure, draw));
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -233,11 +250,13 @@ sealed class ResultWindow : Form
         string filename,
         Func<string, Result> solve,
         Func<VisualisationData, int> animationSteps,
-        Func<VisualisationData, Size, int> measure,
+        Func<VisualisationData, int, (Answer, Answer)> answersAt,
+        Func<VisualisationData, Size, double, int> measure,
         Action<Graphics, VisualisationData, Rectangle, double> draw)
     {
         _solve = solve;
         _animationSteps = animationSteps;
+        _answersAt = answersAt;
         _initialFilename = filename;
         SuspendLayout();
 
@@ -442,14 +461,14 @@ sealed class ResultWindow : Form
             Cursor = Cursors.Default;
         }
         _path = path;
+        _result = result;
         _fileLabel.Text = Path.GetFullPath(path);
-        _part1Card.SetAnswer(result.Part1);
-        _part2Card.SetAnswer(result.Part2);
         _canvas.SetData(result.Visualisation);
 
         // Start the animation from the beginning, if there is one.
         _steps = _animationSteps(result.Visualisation);
         _step = 0;
+        _answersStep = -1;
         _scrubber.Maximum = Math.Max(_steps, 1);
         _scrubber.LargeChange = Math.Max(1, _steps / 20);
         _playerBar.Visible = _steps > 0;
@@ -515,24 +534,56 @@ sealed class ResultWindow : Form
         ShowStep();
     }
 
-    /// <summary>Shows the current step in the visualisation and the seek bar.</summary>
+    /// <summary>Shows the current step in the visualisation, the seek bar and the answers.</summary>
     void ShowStep()
     {
         _scrubber.Value = Math.Min((int)_step, _scrubber.Maximum);
         _canvas.SetStep(_step);
+        ShowAnswers();
+    }
+
+    /// <summary>
+    /// Shows the final answers once the animation reaches its last step (or straight away if it
+    /// isn't animated), and before that, the answers so far: only when a whole step completes.
+    /// </summary>
+    void ShowAnswers()
+    {
+        if (_result is null)
+        {
+            return;
+        }
+        var wholeStep = Math.Min((int)Math.Floor(_step), _steps);
+        if (wholeStep == _answersStep)
+        {
+            return;
+        }
+        _answersStep = wholeStep;
+        if (wholeStep >= _steps)
+        {
+            _part1Card.SetAnswer(_result.Part1);
+            _part2Card.SetAnswer(_result.Part2);
+            return;
+        }
+        var (part1, part2) = _answersAt(_result.Visualisation, wholeStep);
+        _part1Card.SetAnswer(part1, provisional: true);
+        _part2Card.SetAnswer(part2, provisional: true);
     }
 
     void UpdatePlayButton() =>
         _playButton.Text = _frameTimer.Enabled ? "Pause" : _step >= _steps ? "Replay" : "Play";
 }
 
-/// <summary>A card showing one part's answer. Clicking it copies the answer.</summary>
+/// <summary>
+/// A card showing one part's answer. Clicking it copies a final answer; a provisional one (part
+/// way through an animation) is marked "so far", greyed, and can't be copied.
+/// </summary>
 sealed class AnswerCard : Control
 {
     const float CornerRadius = 10;
     readonly string _label;
     readonly Color _accent;
     Answer? _answer;
+    bool _provisional;
     bool _copied;
 
     /// <param name="label">The card's heading, such as "Part 1".</param>
@@ -548,17 +599,20 @@ sealed class AnswerCard : Control
 
     /// <summary>Shows an answer.</summary>
     /// <param name="answer">The answer to show.</param>
-    public void SetAnswer(Answer answer)
+    /// <param name="provisional">Whether it's only the answer so far, part way through an animation.</param>
+    public void SetAnswer(Answer answer, bool provisional = false)
     {
         _answer = answer;
+        _provisional = provisional;
         _copied = false;
+        Cursor = provisional ? Cursors.Default : Cursors.Hand;
         Invalidate();
     }
 
     protected override void OnClick(EventArgs e)
     {
         base.OnClick(e);
-        if (_answer is { Value.Length: > 0 } answer)
+        if (!_provisional && _answer is { Value.Length: > 0 } answer)
         {
             Clipboard.SetText(answer.Value);
             _copied = true;
@@ -585,14 +639,21 @@ sealed class AnswerCard : Control
         // Heading with a dot in the part's colour, matching the visualisation's highlights.
         graphics.FillEllipse(accent, 20, 21, 10, 10);
         graphics.DrawString(_label, Theme.Heading, text, 36, 14);
+        if (_provisional)
+        {
+            var labelWidth = graphics.MeasureString(_label, Theme.Heading).Width;
+            graphics.DrawString("so far", Theme.Small, muted, 36 + labelWidth, 17);
+        }
 
         if (_answer is null)
         {
             graphics.DrawString("—", Theme.Answer, muted, 18, 38);
             return;
         }
-        graphics.DrawString(_answer.Value, Theme.Answer, text, 16, 38);
-        var footer = _copied ? "Copied to the clipboard" : _answer.Detail.Length > 0 ? _answer.Detail : "Click to copy";
+        graphics.DrawString(_answer.Value, Theme.Answer, _provisional ? muted : text, 16, 38);
+        var footer = _copied ? "Copied to the clipboard"
+            : _answer.Detail.Length > 0 ? _answer.Detail
+            : _provisional ? "" : "Click to copy";
         var footerArea = new RectangleF(20, 84, card.Width - 40, 20);
         using var trimmed = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
         graphics.DrawString(footer, Theme.Body, _copied ? accent : muted, footerArea, trimmed);
@@ -602,14 +663,14 @@ sealed class AnswerCard : Control
 /// <summary>A scrolling area that the day's drawing code paints.</summary>
 sealed class VisualisationCanvas : ScrollableControl
 {
-    readonly Func<VisualisationData, Size, int> _measure;
+    readonly Func<VisualisationData, Size, double, int> _measure;
     readonly Action<Graphics, VisualisationData, Rectangle, double> _draw;
     VisualisationData? _data;
     double _step;
 
     /// <param name="measure">Measures the day's visualisation.</param>
     /// <param name="draw">Draws the day's visualisation at an animation step.</param>
-    public VisualisationCanvas(Func<VisualisationData, Size, int> measure, Action<Graphics, VisualisationData, Rectangle, double> draw)
+    public VisualisationCanvas(Func<VisualisationData, Size, double, int> measure, Action<Graphics, VisualisationData, Rectangle, double> draw)
     {
         _measure = measure;
         _draw = draw;
@@ -640,13 +701,21 @@ sealed class VisualisationCanvas : ScrollableControl
     public void SetStep(double step)
     {
         _step = step;
+        // The height can depend on the step, such as a fitted animation becoming a scrolling chart.
+        UpdateScrollHeight();
         Invalidate();
     }
 
-    void UpdateScrollHeight() =>
-        AutoScrollMinSize = _data is null
+    void UpdateScrollHeight()
+    {
+        var scrollSize = _data is null
             ? Size.Empty
-            : new Size(0, (int)Math.Ceiling(_measure(_data, LogicalSize) * DpiScale));
+            : new Size(0, (int)Math.Ceiling(_measure(_data, LogicalSize, _step) * DpiScale));
+        if (scrollSize != AutoScrollMinSize)
+        {
+            AutoScrollMinSize = scrollSize;
+        }
+    }
 
     protected override void OnResize(EventArgs e)
     {
@@ -665,7 +734,7 @@ sealed class VisualisationCanvas : ScrollableControl
         graphics.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
         Theme.Prepare(graphics, this);
         var size = LogicalSize;
-        _draw(graphics, _data, new Rectangle(0, 0, size.Width, _measure(_data, size)), _step);
+        _draw(graphics, _data, new Rectangle(0, 0, size.Width, _measure(_data, size, _step)), _step);
     }
 }
 #endif

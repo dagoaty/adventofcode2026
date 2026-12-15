@@ -48,9 +48,14 @@ build fails with an unused-function error). Standard structure (as in `template/
   fonts; highlight what each part's answer comes from in `Theme.Part1` / `Theme.Part2`).
   `AnimationSteps` returning 0 makes a still picture (day 1); more makes the window animate
   `DrawVisualisation`'s `step` from 0 to it (fractional between steps), with a player bar for
-  play/pause, restart, speed (1–100 steps/s, default 10) and seeking (day 2).
-  `MeasureVisualisation` gets the visible size: return more height to scroll, or the visible
-  height to fit the window
+  play/pause, restart, speed (1–500 steps/s, default 10) and seeking (days 1 and 2).
+  While it plays, the answer cards show `AnswersAt(data, step)`: the answers from the input
+  processed so far, greyed, marked "so far" and not copyable; the final answers appear only
+  at the last step (the user asked for this). Day 1 computes them with its own solving
+  functions on the numbers counted so far; day 2 uses each walk's running total
+  `MeasureVisualisation` gets the visible size and the step: return more height to scroll,
+  or the visible height to fit the window. It's re-measured every frame, so the layout can
+  change with the step (day 1 fits its race to the window, then scrolls the full chart)
 - Types for parsed data (`record`s, `record struct`s or `enum`s) and `Result`, `Answer` and
   `VisualisationData` declared after the top-level statements
 - Last, the window code (`Theme`, `ResultWindow`, `AnswerCard`, `VisualisationCanvas`) in
@@ -87,8 +92,13 @@ complexity, and anything that didn't work.
   (to fix the order of equal counts). Part 1 takes the first three entries, Part 2 the last
   three; both go through `MultiplyValues`, whose detail is the multiplication. The
   visualisation is a horizontal bar chart of all the frequencies, most common first (the
-  user asked for this): text bars in the console, and in the window, bars with the three
-  numbers each part multiplies highlighted in that part's colour.
+  user asked for this). In the console, text bars. In the window, an animated "bar chart
+  race" of the counting, one input number per step: a leaderboard of the most common so far
+  (top 3 in Part 1's colour) and a panel of the 5 least common (last 3 in Part 2's), with
+  rows gliding between their rankings before and after each number (both ranked with
+  `CountFrequencies`, so ties match the solution), the counted row flashing "+1", and a
+  ticker of the input. When finished, it becomes the full 500-row chart with each part's
+  three numbers highlighted.
 - **Complexity**: O(n + k log k) time, O(k) space, for n numbers and k distinct values.
 
 #### Day 2
