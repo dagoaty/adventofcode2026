@@ -125,6 +125,26 @@ complexity, and anything that didn't work.
   its running total × 60°.
 - **Complexity**: O(n) time and space for n letters.
 
+#### Day 3
+- **Problem**: a map of trees (`#`) and empty space (`.`), 141×141. Count squares with a tree
+  at each of their four corners; nothing between the corners matters. A side is the steps
+  between corners, so 1 is a 2×2 block. Part 1: straight squares only. Part 2: tilted ones
+  too, at any angle with corners on trees. Examples: a full 5×5 map has 30 (Part 1) and 50
+  (Part 2); a full 7×7 has 91 and 196, i.e. Σ (n − s)² × s for Part 2.
+- **Approach**: one search for both parts. Every pair of trees p → q, in reading order, is
+  tried as an edge; a quarter turn of the edge (down, across) → (across, −down) gives the
+  other two corners. Of a square's four edges going round, exactly one has across > 0 and
+  down ≥ 0, so only those pairs count and each square is found once, with p its top corner.
+  Straight squares are the down = 0 ones: Part 1 counts those, Part 2 counts all. Part 1
+  first tried each tree as a top-left corner with every side, which this replaced. Both
+  answers were checked against a brute-force count of distinct corner sets.
+- **Visualisation**: the console charts squares by tilt (straight, then 10° bands). The
+  window scans the map a row per step, outlining each square as the scan passes its top
+  corner (straight in Part 1's colour, tilted in Part 2's), bold then faded, so ~1,600 build
+  up a pattern; faded ones are drawn without smoothing to keep it fast. The sidebar counts
+  them, split by kind and tilt.
+- **Complexity**: O(T²) time for T trees (~1.1 million pairs here), O(N²) space for the map.
+
 ## Development Guidelines
 
 ### Outline Before Implementation

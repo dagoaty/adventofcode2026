@@ -33,7 +33,7 @@ dotnet publish solution.cs \
     -p:DebugType=none \
     -p:AssemblyName="$name"
 
-for input in input input.test; do
+for input in input input.test*; do
     if [[ -f "$input" ]]; then
         cp "$input" publish/
     fi
