@@ -270,6 +270,35 @@ complexity, and anything that didn't work.
   location on it; each solved unknown is substituted into every earlier one, so O(n²) for n
   locations in the worst case. Instant here.
 
+#### Day 8
+- **Problem**: a seed string grows a pass at a time: pass n (from 1) appends the n letters
+  starting at index n − 1 (from 0), reversed, taken before the pass adds anything. Part 1:
+  the password, `Password length` letters from `Password start` (counting from 1) once the
+  string is long enough. Example: seed `abcde`, start 60, length 8 gives `dceacbed` (the
+  string overshoots to 71 letters, which doesn't matter). Part 2: the same, with the start
+  100,000,000,000,000 further on (`Part2StartOffset`). Real input: an 8-letter seed, start
+  1345, length 16: 52 passes for Part 1, 14,142,136 passes (10¹⁴ letters) for Part 2.
+- **Approach**: rather than grow the string, `FindPassword` traces each letter back, for
+  both parts. Pass n's letters start at B(n) = seed length + n(n − 1)/2, so `PassOf` finds an
+  index's pass with a square root (nudged to be exact) and its offset k; the letter is a copy
+  of index 2n − 2 − k, which is always earlier (about √(8 × index)), so `TraceBack` reaches
+  the seed in a few hops: 6 or 7 for Part 2, 6 for position 10¹⁸. A seed of 1 letter can't
+  grow (pass 2 would need index 2), so it's rejected. A password whose string is at most a
+  million letters is checked against `Grow`, which builds it directly (Part 1's is); the
+  shortcut was also checked against growth for every position up to 20,000 with six seeds,
+  and Part 2 against a Python version using exact integer square roots.
+- **Visualisation**: the console prints Part 1's grown string as a triangle, the seed then a
+  row per pass, with the password in capitals, then each part's letter traces (positions
+  from 1). The window draws the triangle: first it grows a pass per 4 steps, each pass's
+  letters flying in reversed from the slice they copy (outlined in green); then each Part 1
+  letter hops back along its trace to the seed (the slice each hop's pass copies outlined)
+  and drops into a password strip. Part 2's positions are far beyond the triangle, so a
+  log-scale tower beside it runs from the triangle's end to 10¹⁴: each Part 2 letter falls
+  down it hop by hop (labelled with its position), then continues inside the triangle to the
+  seed, in Part 2's colour, and drops into a second strip.
+- **Complexity**: O(length × log log start) time, O(1) space apart from the answer; growing
+  directly is O(start) time and space.
+
 ## Development Guidelines
 
 ### Outline Before Implementation
