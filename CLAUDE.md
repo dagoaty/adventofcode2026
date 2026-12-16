@@ -299,6 +299,40 @@ complexity, and anything that didn't work.
 - **Complexity**: O(length × log log start) time, O(1) space apart from the answer; growing
   directly is O(start) time and space.
 
+#### Day 9
+- **Problem**: a grid of pipes (`|` up–down, `-` left–right, `F` right–down, `7` left–down, `L`
+  up–right, `J` up–left), blocks (`#`) and unknown cells (`.`); the real input is 140×140 with
+  13,222 unknown. Every cell that isn't a block joins exactly two of its sides, joins are shared
+  with the neighbour across them, and nothing joins across the edge or into a block. A pipe
+  scores its base (`|` 2, `-` 3, `F` 5, `7` 7, `L` 11, `J` 13) × (1 + row + 1000 × column),
+  rows and columns from 0. Part 1: score the board once those rules force nothing more (a `.`
+  may stay unknown). Part 2: the finished board is one closed loop through every non-block
+  cell; complete it and score it. Examples: the 6×6 in `input.test2` scores 290,521 and
+  662,985; the 10×10 in `input.test` scores 1,853,455 (nothing in it can be deduced).
+- **Part 1**: each boundary between cells is joined, closed or unknown (`Boundaries`); edges
+  and blocks close theirs, given pipes set all four. `Propagate` works through a queue of
+  cells: two sides joined closes the rest, two closed joins the rest, and either way the
+  pipe is known; each boundary decided requeues the cells on both sides.
+- **Part 2**: the loop rule (the user had no idea where to start, so it was taught first): no
+  loop may close before it takes in every cell. Joined cells form pieces with two loose ends;
+  `Merge` keeps, at each end, the other end and the piece's size, and when a piece's ends are
+  neighbours the boundary between them is closed (`ApplyLoopRule`). If the rules run out,
+  `Search` guesses a boundary joined on a copy of the state (`LoopState.Clone`, moves shared and
+  cut back) and closes it if that fails; it carries on after the first loop to see if there's a
+  second. The real input needs no guesses (504 boundaries closed by the loop rule), so every
+  move is forced and the loop is the only one. The search was tested on boards that need
+  guesses: empty boards (several loops), and boards with no loop (an odd cell count, or two
+  blocks on the same colour of a chessboard colouring, which a loop must alternate).
+- **Visualisation**: the console prints the final board with given pipes in light lines, part
+  1's in heavy and part 2's in double, and a score table by pipe. The window draws the board
+  (pipes as bars from each cell's centre, batched with `FillRectangles` to stay fast):
+  part 1's deductions in its colour, then a pause while unknown cells dim, then part 2's moves
+  in its colour, each glowing; stubs show known joins of cells not yet found. A sidebar has
+  counts, a zoomed 7×7 view of the latest move with closed sides marked and the rule behind
+  it, and a key. At the end a dark pulse travels round the whole 19,020-cell loop.
+- **Complexity**: O(R × C) for the rules: each boundary is decided once and requeues two
+  cells. The search is exponential in the worst case, but needs no guesses here.
+
 ## Development Guidelines
 
 ### Outline Before Implementation
