@@ -231,6 +231,45 @@ complexity, and anything that didn't work.
 - **Complexity**: Part 1 O(V + E) for V IDs and E links. The window's simulation is
   O(lines × rounds × V × (landmarks + nearby IDs)).
 
+#### Day 7
+- **Problem**: each line defines a location: `X is at x,y`, `X is +dx,-dy from Y`, or `X is
+  between P and Q` (halfway). Part 1: the coordinates of SHOVEL (example: 10185,13797). Part
+  2: the coordinates of X (not in the example). The real input has 797 lines defining 608
+  locations: 183 have two or three definitions, 285 more names are mentioned but never
+  defined, there's one loop (QBRVWB → HTKTV → SJFJFM), and some locations are at halves.
+- **Approach**: `Locator`, a depth-first search with memory (the user's idea), run once per
+  part. Each line is an equation (subject − definition = 0) that can be solved for any
+  location on it. To locate a location, try each line that mentions it, its own definitions
+  first, then lines that use it (read backwards: Y = X − d, P = 2M − Q), locating the line's
+  other locations first (tracing back), then solving it (working forwards). A location that
+  can't be located yet (never defined, or looping back) is carried as an unknown: values are
+  `Linear`, a constant plus exact `Fraction` multiples of unknowns, and a line relating only
+  unknowns is solved for one of them and substituted everywhere (Gaussian elimination a line
+  at a time), so unknowns cancel. A location is found when its value has no unknowns; the
+  search stops when the sought one is.
+- **Part 1**: SHOVEL's first definitions always work, so its search is plain: 151 locations
+  traced and located, no unknowns.
+- **Part 2**: X's only line is `X is +108,-361 from BFD`, and BFD is never defined. Reading
+  lines backwards alone doesn't reach it (a both-ways fixed point locates 339 locations, not
+  X); it needs cancellation, e.g. WMPV is between NPTW and HNWMTF and also between PGDNWP and
+  HNWMTF, so PGDNWP = NPTW whatever the undefined HNWMTF is. The search traces 732 locations
+  and carries 414 as unknowns before X is found. Checked against a Python exact elimination
+  over every line at once (same X and SHOVEL, same 625 locations determined).
+- **Consistency**: `LocateEverything` locates every location and then solves every line
+  (`EquateEverything`); a line contradicting the others stops it. None do.
+- **Visualisation**: the console prints each part's derivation tree back to fixed locations
+  (with `--debug`, every unknown solved, with its line); X's tree stops at unknowns that
+  cancel, so it doesn't show where X's value comes from. The window replays SHOVEL's search,
+  then X's, a step per step (about 450 and 4,200 steps): on the left, the stack of locations
+  being traced back with the line each is trying (unknowns purple, located green); on the
+  right, a map where each location arrives as it's worked out (dots moving in from the
+  located locations on its line, or a ring closing on a fixed or pinned one), over grey dots
+  for every location that can be located. After each search, everything it located lights up
+  in its part's colour, and its location is ringed.
+- **Complexity**: each location is traced at most once and each line tried at most once per
+  location on it; each solved unknown is substituted into every earlier one, so O(n²) for n
+  locations in the worst case. Instant here.
+
 ## Development Guidelines
 
 ### Outline Before Implementation
