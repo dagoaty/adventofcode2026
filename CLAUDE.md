@@ -333,6 +333,37 @@ complexity, and anything that didn't work.
 - **Complexity**: O(R × C) for the rules: each boundary is decided once and requeues two
   cells. The search is exponential in the worst case, but needs no guesses here.
 
+#### Day 10
+- **Problem**: several maps (separated by blank lines) of floor `.` and walls `#`, each with
+  robots `@` and as many targets `S`; moves are up, down, left or right (no diagonals: the
+  example's totals rule them out), and each target takes one robot. Part 1: a map's number
+  is the fewest steps its robots take in total; the answer is the product over the maps
+  (example: 28 × 36 × 48 = 48,384). Part 2: every robot on a map hears the same instructions,
+  a robot facing a wall stays put, and robots keep moving after reaching their target; a
+  map's number is the fewest instructions that leave every robot on its target at once, and
+  the answer is again the product (the example's first map, in `input.test2`, takes 21). The
+  real input has 5 maps of 2–12 robots, each robot walled in with exactly one target it can
+  reach.
+- **Part 1**: a breadth-first search from each target (BFS, not Dijkstra: every step costs
+  the same) gives its distance to every cell; `AssignTargets` gives each robot its own target
+  for the fewest steps in total, with a table over the sets of targets taken (2^robots
+  entries), and each route is followed back down the distances.
+- **Part 2**: `FindSharedInstructions` is an A* search over all a map's robots' positions
+  together, packed into one mixed-radix number. Its guide is the farthest any robot is from
+  its target (an instruction lowers it by at most one), so the first time every robot is
+  home is the fewest. Robots that see the same walls from the same place would be searched
+  once, but none do here. The 12-robot map has about 15^12 positions; A* searches 24,633.
+  Checked against a plain breadth-first search (the guide set to 0): the same counts, but
+  ~150 million positions and 4½ minutes for that map.
+- **Visualisation**: the console prints each map with its routes in box-drawing lines and
+  their steps, then each map's part 2 instructions. The window stacks the maps: a flood
+  spreads from the targets, shading floor by distance, then every robot walks its route with
+  a trail in part 1's colour while each label adds up the steps; then the robots start again
+  and follow their map's instructions together, a step each, with trails in part 2's colour
+  and a nudge against walls, beside a scrolling strip of the instructions.
+- **Complexity**: Part 1 O(T × cells + 2^R × R²) per map for T targets and R robots. Part 2
+  is exponential in the robots in the worst case; in practice it's the positions A* reaches.
+
 ## Development Guidelines
 
 ### Outline Before Implementation
