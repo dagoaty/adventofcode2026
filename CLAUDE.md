@@ -391,6 +391,40 @@ complexity, and anything that didn't work.
 - **Complexity**: Part 1 O(lines). Part 2 O(lines × ranges alive), exponential in the worst
   case; about 770,000 ranges over all lines here.
 
+#### Day 12
+- **Problem** (the user asked for the puzzle page to be read this time): rooms with
+  one-character, case-sensitive names, each with a recursive diagram (a grid of room names)
+  and a mundane one (walls `#` and floor `.`, an opening only in the middle of each side).
+  Start from room T's grid, replace every room by its grid 8 times, then deploy every room as
+  its mundane diagram. Part 1: the fewest steps (no diagonals) from any floor in the map's
+  left column to any in its right column. Example: 5×5 rooms; 40 with no expansions,
+  19,472,200 with all 8. Real input: 36 rooms of 19×19, a map 6.1 × 10¹² cells across. There's
+  no part 2: its card shows "—".
+- **Part 1**: a level-L block is a room's grid of level L − 1 blocks (level 0 is a deployed
+  room). Every block is treated as having 4 doors, in the middles of its sides, with a 4×4
+  table of door-to-door steps (`DoorTable`). At level 0 that's a breadth-first search over the
+  floor (`MundaneTable`). Each level up is a Dijkstra over the room's grid of blocks × 4 doors
+  (`StepsInside`): a block is crossed in its table's steps, and a door to the facing door next
+  door is 1 step. The answer is level 9's T, west to east.
+- **Why 4 doors is enough**: a level-1 block's off-middle edge rooms all have dead outer
+  doors, so it's exact there. Higher up, bigger blocks do have working off-middle doors, but
+  using them never gives a shorter route. Checked by `--verify`, which builds the actual map
+  cell by cell and searches from the whole left column: the example at levels 1–4 (up to
+  3,125 cells across), the real input at levels 1–2 (6,859 across, ~0.8 s). Both match.
+- **Visualisation**: `FollowHalfway` follows the route down the levels, always into the
+  block holding its halfway step, down to one room. The console prints the steps per level
+  (×30.5 per level), the route through T's grid, that chain, and the bottom room with its
+  walk. The window zooms out along the chain, from that room to the whole map. The route
+  grows out from the block below towards both doors, then the view zooms out ×19 about a
+  fixed point, until the block is one square of its parent's grid. Rooms are drawn as
+  pictures: a pixel per inner room in its colour (golden-angle hues), or walls and floor at
+  level 0. A ring marks the halfway step at every level, a fixed size once its cell is too
+  small to see (the user asked for it to stay). The "so far" answer is the steps traced
+  through the block on view. It was outlined
+  as a zoom in, but zooming out lets the count grow to the answer at the end.
+- **Complexity**: O(levels × rooms × 4 × N² log N) for N×N rooms: instant. The `--verify`
+  search is O(cells) for the map it builds.
+
 ## Development Guidelines
 
 ### Outline Before Implementation
