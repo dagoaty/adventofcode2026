@@ -364,6 +364,33 @@ complexity, and anything that didn't work.
 - **Complexity**: Part 1 O(T × cells + 2^R × R²) per map for T targets and R robots. Part 2
   is exponential in the robots in the worst case; in practice it's the positions A* reaches.
 
+#### Day 11
+- **Problem**: a program for one register, acc, starting at 2026: each line is `acc = acc + n`
+  (a slide) or `acc = n - acc` (a mirror about n/2), optionally `if acc < n` or `if acc > n`,
+  checked before the line runs (strict comparisons). The real input has 176 lines with values
+  around 10¹³. Part 1: acc at the end (example: 3,545). Part 2: how many starting values end
+  at 2026 (example: 40).
+- **Part 1**: `Run` steps through the lines, recording acc before and after each.
+- **Part 2**: running a line backwards, acc before it was the line undone (if its condition
+  holds there) or unchanged (if its condition fails on the value after): 0, 1 or 2 values. Each
+  start has one forward run, so no start is counted twice. Copying single values (the user's
+  idea) doubles at nearly every conditional line and never finished; `RunBackwards` carries
+  ranges instead: a range undone where the condition holds, and unchanged where it fails, with
+  touching ranges merged. Back to line 65 nearly 2 billion values are still one range; it
+  ends with 126,788 ranges. Checked by brute force on the example (every start in ±1,000,000)
+  and, on the real input, by running every range's ends forwards (they reach 2026) and the
+  values just outside them (they don't).
+- **Visualisation**: the console prints the trace (each line, applied or not, acc after it),
+  then part 2's ranges and values every 16 lines backwards, and the first and last start
+  ranges. The window draws a chart of acc against the lines on a symmetric log scale
+  (sign × log10(1 + |v| / c), c a decade below a typical small value; the user asked for a log
+  scale as the 10¹³ spikes flattened everything, and a third of the values are negative).
+  Part 1 runs forwards: each line's condition as a shaded threshold, its mirror point dashed,
+  and acc moving along. Part 2 runs backwards from 2026: per line, an amber strip covering
+  every value still possible, precomputed as runs of 1,200 bins up the chart.
+- **Complexity**: Part 1 O(lines). Part 2 O(lines × ranges alive), exponential in the worst
+  case; about 770,000 ranges over all lines here.
+
 ## Development Guidelines
 
 ### Outline Before Implementation
